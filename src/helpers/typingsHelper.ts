@@ -27,6 +27,7 @@ const attributeTypeDefMap = new Map<string, string>([
     ["Owner", "Attributes.LookupAttribute"],
     ["PartyList", "Attributes.LookupAttribute"],
     ["Picklist", "Attributes.OptionSetAttribute"],
+    ["MultiSelectPicklist", "Attributes.OptionSetAttribute"],
     ["State", "Attributes.OptionSetAttribute"],
     ["Status", "Attributes.OptionSetAttribute"],
     ["String", "Attributes.StringAttribute"],
@@ -50,6 +51,7 @@ const controlTypeDefMap = new Map<string, string>([
     ["Owner", "Controls.LookupControl"],
     ["PartyList", "Controls.LookupControl"],
     ["Picklist", "Controls.OptionSetControl"],
+    ["MultiSelectPicklist", "Controls.OptionSetControl"],
     ["State", "Controls.OptionSetControl"],
     ["Status", "Controls.OptionSetControl"],
     ["String", "Controls.StringControl"],
@@ -60,7 +62,6 @@ const controlTypeDefMap = new Map<string, string>([
     ["ManagedProperty", "Controls.Control"],
     ["EntityName", "Controls.Control"],
 ]);
-
 export class TypingsHelper {
     /**
      * Initialization constructor for VS Code Context
@@ -90,7 +91,10 @@ export class TypingsHelper {
         nsXrm.members.push(typeEntity);
         nsXrm.members.push(interfaceEventContext);
 
-        const filteredAttributes = attributes.sort(this.sortAttributes).filter((a) => a.AttributeType !== "Virtual" && a.IsCustomizable.Value && !a.LogicalName.endsWith("_base"));
+        // Issue #313: MultiSelectPicklist attributes report AttributeType "Virtual" but must still be generated.
+        const filteredAttributes = attributes
+            .sort(this.sortAttributes)
+            .filter((a) => (a.AttributeType !== "Virtual" || a.AttributeTypeName.Value === "MultiSelectPicklistType") && a.IsCustomizable.Value && !a.LogicalName.endsWith("_base"));
 
         filteredAttributes.forEach((a) => {
             interfaceAttributes.members.push(this.createAttributeMethod(a));
@@ -154,14 +158,18 @@ export class TypingsHelper {
 
     private createAttributeMethod(attr: IAttributeDefinition): dom.MethodDeclaration {
         const logicalNameParam = dom.create.parameter("name", dom.type.stringLiteral(camelize(attr.LogicalName)));
-        const returnType = dom.create.namedTypeReference(attributeTypeDefMap.get(attr.AttributeType) || xrmAttribute);
+        // Issue #313: MultiSelectPicklist reports AttributeType "Virtual", so resolve via AttributeTypeName.
+        const attributeType = attr.AttributeTypeName.Value === "MultiSelectPicklistType" ? "MultiSelectPicklist" : attr.AttributeType;
+        const returnType = dom.create.namedTypeReference(attributeTypeDefMap.get(attributeType) || xrmAttribute);
 
         return dom.create.method("getAttribute", [logicalNameParam], returnType);
     }
 
     private createControlMethod(attr: IAttributeDefinition): dom.MethodDeclaration {
         const logicalNameParam = dom.create.parameter("name", dom.type.stringLiteral(camelize(attr.LogicalName)));
-        const returnType = dom.create.namedTypeReference(controlTypeDefMap.get(attr.AttributeType) || xrmControl);
+        // Issue #313: MultiSelectPicklist reports AttributeType "Virtual", so resolve via AttributeTypeName.
+        const attributeType = attr.AttributeTypeName.Value === "MultiSelectPicklistType" ? "MultiSelectPicklist" : attr.AttributeType;
+        const returnType = dom.create.namedTypeReference(controlTypeDefMap.get(attributeType) || xrmControl);
 
         return dom.create.method("getControl", [logicalNameParam], returnType);
     }
